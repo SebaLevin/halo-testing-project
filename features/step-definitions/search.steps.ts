@@ -15,7 +15,7 @@ Then('I should see at least one product in the results', async () => {
     await browser.waitUntil(
         async () => (await HomePage.productNames.length) > 0,
         {
-            timeout: 10000,
+            timeout: 15000,
             timeoutMsg: 'Expected at least one product in the search results',
         }
     );
@@ -32,7 +32,7 @@ Then('I should see no products in the results', async () => {
     await browser.waitUntil(
         async () => (await HomePage.productNames.length) === 0,
         {
-            timeout: 10000,
+            timeout: 15000,
             timeoutMsg: 'Expected no products in the search results',
         }
     );

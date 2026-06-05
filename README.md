@@ -108,6 +108,8 @@ The credentials used are the public demo account provided by the site:
 
 ## Notes and possible improvements
 
+- On any failing step, a screenshot is automatically saved to `./screenshots` (via an `afterStep`
+  hook in `wdio.conf.ts`) to make debugging failures easier.
 - The UI search waits for the product grid to finish rendering (rather than using fixed sleeps),
   which keeps the tests reliable against the single-page application.
 - The API specs currently launch a browser session because they run inside the same

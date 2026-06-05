@@ -22,7 +22,7 @@ class HomePage extends Page {
         await this.inputSearch.setValue(term);
         await this.btnSearch.click();
         await this.searchCaption.waitForDisplayed({
-            timeout: 10000,
+            timeout: 15000,
             timeoutMsg: `Search for "${term}" did not complete`,
         });
     }

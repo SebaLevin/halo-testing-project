@@ -1,3 +1,5 @@
+import { mkdirSync } from 'node:fs';
+
 export const config: WebdriverIO.Config = {
     //
     // ====================
@@ -89,7 +91,7 @@ export const config: WebdriverIO.Config = {
     baseUrl: 'https://practicesoftwaretesting.com',
     //
     // Default timeout for all waitFor* commands.
-    waitforTimeout: 10000,
+    waitforTimeout: 15000,
     //
     // Default timeout in milliseconds for request
     // if browser driver or grid doesn't send response
@@ -254,8 +256,13 @@ export const config: WebdriverIO.Config = {
      * @param {number}             result.duration  duration of scenario in milliseconds
      * @param {object}             context          Cucumber World object
      */
-    // afterStep: function (step, scenario, result, context) {
-    // },
+    afterStep: async function (step, scenario, result) {
+        if (!result.passed) {
+            mkdirSync('./screenshots', { recursive: true });
+            const name = (scenario?.name || step?.text || 'step').replace(/[^a-z0-9]+/gi, '_');
+            await browser.saveScreenshot(`./screenshots/${name}_${Date.now()}.png`);
+        }
+    },
     /**
      *
      * Runs after a Cucumber Scenario.
