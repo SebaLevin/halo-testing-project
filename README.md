@@ -1,62 +1,62 @@
-# Halo QA Automation Test
+# QA Automation – Practice Software Testing
 
-End-to-end and API test automation for [Practice Software Testing](https://practicesoftwaretesting.com)
-(the "Toolshop" demo store), built as part of the Halo Media QA Automation challenge.
+This is my solution to Halo's QA automation challenge. I picked a handful of the
+most important flows on [Practice Software Testing](https://practicesoftwaretesting.com)
+(the "Toolshop" demo shop) and automated them on two levels: through the browser, the
+way a real customer would use the site, and directly against the site's REST API.
 
-The suite covers two layers of the same application:
+I used **WebdriverIO + Cucumber + TypeScript**, which is the stack mentioned in the
+brief. Cucumber lets the scenarios read close to plain English (the `Given/When/Then`
+files), so anyone on the team can tell what's being tested without reading the code,
+and TypeScript keeps the implementation honest with types and autocompletion.
 
-- **UI (E2E)** tests that drive a real Chrome browser through the user-facing flows.
-- **API** tests that hit the public REST backend (`https://api.practicesoftwaretesting.com`) directly.
+## What I tested, and why
 
-## Tech stack
+You can never automate everything, so the real skill is choosing well. I went with a
+risk-based approach: automate the flows that hurt the most when they break, and the
+ones customers hit constantly. For an online store that's basically two things, being
+able to **log in** and being able to **find products**, so that's where I spent the
+effort. There's no point writing twenty tests for edge cases if the login is broken.
 
-| Tool | Purpose |
-| --- | --- |
-| [WebdriverIO 9](https://webdriver.io) | Browser automation / test runner |
-| [Cucumber](https://cucumber.io) (`@wdio/cucumber-framework`) | BDD layer — scenarios written in Gherkin |
-| TypeScript | Test code |
-| [axios](https://axios-http.com) | HTTP client for the API tests |
-| Page Object Model | UI structure / maintainability |
+For each flow I covered the happy path *and* a failure case, because in my experience
+bugs tend to hide in the error handling rather than the success path. A login test that
+only checks the valid login isn't telling you much.
 
-WebdriverIO + Cucumber was chosen because it is the stack Halo prefers, and because the
-Gherkin layer keeps scenarios readable for non-technical stakeholders while the Page Object
-Model keeps the implementation maintainable.
+I also tested login on both layers on purpose. The API test tells me the backend
+contract is correct (right status codes, returns a token). The UI test tells me a real
+person can actually do it in the browser. If the UI test fails but the API test passes,
+I already know the problem is in the front end and not the server, which saves a lot of
+time when something breaks.
 
-## Why this application
+### UI tests (run in a real Chrome window)
 
-`practicesoftwaretesting.com` is a stable demo store designed for automation practice.
-Two things made it a good fit:
+- **Login** – `features/login.feature`
+  - A registered customer logs in with valid credentials and lands on their account.
+  - Logging in with a wrong password keeps you on the page and shows the error message.
+- **Product search** – `features/search.feature`
+  - Searching for a product that exists returns matching results.
+  - Searching for something that doesn't exist returns an empty result set.
 
-1. Its UI exposes stable `data-test` attributes, so selectors don't break when styles change.
-2. It ships a documented public REST API, which let me test the **same product** at both the
-   UI and API layers — a more complete picture of quality than UI alone.
+### API tests (HTTP only, no browser needed)
 
-## Scenarios and why they were selected
-
-Selection is **risk-based**: I automated the critical paths of an e-commerce site —
-authentication and product discovery — and covered both the happy path and the negative path
-for each. Login is also tested at the API level to show the difference between validating the
-backend contract and validating the user experience.
-
-### UI
-
-- **Login** (`features/login.feature`)
-  - A registered customer can log in with valid credentials.
-  - Login fails with invalid credentials (error message shown).
-- **Product search** (`features/search.feature`)
-  - Searching for an existing product returns matching results.
-  - Searching for a non-existent product returns no results.
-
-### API
-
-- **Authentication** (`features/api-auth.feature`)
+- **Authentication** – `features/api-auth.feature`
   - Valid credentials return `200` and an access token.
   - Invalid credentials return `401`.
-- **Products** (`features/api-products.feature`)
-  - Searching for an existing product returns `200` and matching results.
-  - Searching for a non-existent product returns `200` and an empty list.
+- **Products** – `features/api-products.feature`
+  - A search with matches returns `200` and a non-empty list.
+  - A search with no matches returns `200` and an empty list.
 
-## Project structure
+## How it's put together
+
+A quick tour of what happens when a test runs, using the login test as an example:
+
+1. The `.feature` file describes the scenario in Gherkin (`When I log in with email "..."`).
+2. The matching step in `step-definitions/` is the glue. It reads the values from the
+   sentence and calls the page object.
+3. The page object (`login.page.ts`) knows *how* to do it on that specific page, the
+   selectors for the fields and the click. WebdriverIO turns that into real actions in Chrome.
+4. The `Then` step checks the outcome, either the redirect to the account area or the
+   error message.
 
 ```
 features/
@@ -64,55 +64,69 @@ features/
 ├── search.feature
 ├── api-auth.feature         # API scenarios (Gherkin)
 ├── api-products.feature
-├── pageobjects/             # Page Object Model (UI only)
-│   ├── page.ts              # base page (open)
+├── pageobjects/             # one class per page (UI only)
+│   ├── page.ts              # base page: opens a URL
 │   ├── login.page.ts
 │   └── home.page.ts
-├── step-definitions/        # glue between Gherkin and code
+├── step-definitions/        # connects the Gherkin sentences to code
 │   ├── login.steps.ts
 │   ├── search.steps.ts
 │   └── api.steps.ts
 └── support/
-    └── api-client.ts        # axios instance for the API layer
+    └── api-client.ts        # the axios instance used by the API tests
 wdio.conf.ts                 # WebdriverIO configuration
 ```
 
-Scenarios are tagged `@ui` and `@api` so each layer can be run independently.
+I used the **Page Object Model** for the UI tests. Each page is a class that holds its
+selectors and the actions you can do on it. The point is maintainability: if the site
+moves a button tomorrow, I fix it in one file instead of hunting through every test that
+clicks it. The selectors lean on the `data-test` attributes the site exposes (for example
+`[data-test="email"]`), which are meant for automation and don't break when the styling
+changes, unlike CSS classes or brittle XPaths.
 
-## Prerequisites
+The API tests don't need any of that. They use a small axios client in
+`support/api-client.ts` configured with `validateStatus: () => true`, so a `401` comes
+back as a normal response I can assert on instead of axios throwing an error. Each test
+fires the request, stores the response, and the following steps check the status code,
+the token, or the products list.
 
-- Node.js 18+
-- Google Chrome installed (the matching Chromedriver is resolved automatically by WebdriverIO)
+Scenarios are tagged `@ui` and `@api`, which is what lets the npm scripts below run
+each layer on its own.
 
-## Setup
+## Running it
+
+You'll need **Node.js 18+** and **Google Chrome** installed. WebdriverIO downloads the
+matching Chromedriver on its own, so there's nothing else to set up.
 
 ```bash
-npm install
+npm install        # install dependencies
+
+npm test           # run everything (UI + API)
+npm run test:ui    # only the browser tests
+npm run test:api   # only the API tests
 ```
 
-## Running the tests
-
-```bash
-# Run everything (UI + API)
-npm test
-
-# Run only the UI (browser) tests
-npm run test:ui
-
-# Run only the API tests
-npm run test:api
-```
-
-The credentials used are the public demo account provided by the site:
+The tests use the public demo account the site provides:
 `customer@practicesoftwaretesting.com` / `welcome01`.
 
-## Notes and possible improvements
+## A few things worth knowing
 
-- On any failing step, a screenshot is automatically saved to `./screenshots` (via an `afterStep`
-  hook in `wdio.conf.ts`) to make debugging failures easier.
-- The UI search waits for the product grid to finish rendering (rather than using fixed sleeps),
-  which keeps the tests reliable against the single-page application.
-- The API specs currently launch a browser session because they run inside the same
-  WebdriverIO runner. A natural next step would be to split them into a separate, browser-less
-  configuration to make the API suite even faster.
-- Further candidates for automation: full checkout flow, registration, and cart management.
+**Waiting, not sleeping.** The site is a single-page app, so after a search the products
+render a moment after the request comes back. Instead of a fixed `sleep` (which is either
+too short and flaky or too long and slow), the tests wait for the actual condition, the
+product grid showing up or the search finishing, and only then assert. While building
+this I did hit a flaky search test under parallel runs; it turned out to be a timing issue
+from several browsers competing for CPU, and bumping the waits to a sane timeout sorted it.
+
+**Screenshots on failure.** There's an `afterStep` hook in `wdio.conf.ts` that drops a
+screenshot into `./screenshots/` whenever a step fails, so when something breaks (locally
+or in CI) you've got the picture of the exact moment instead of having to reproduce it.
+
+**It talks to a live site.** Everything runs against the real Practice Software Testing
+site, which sits behind Cloudflare. That's great for a self-contained demo, but it does
+mean the suite depends on that site being up and not rate-limiting you. In a real project
+I'd point these at a controlled test environment.
+
+**Where I'd take it next.** The obvious additions are the full checkout flow, registration
+and cart management. I'd also split the API tests into their own browser-less config (right
+now they spin up Chrome even though they don't use it) and wire the whole thing into CI.
